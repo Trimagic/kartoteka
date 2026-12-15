@@ -539,22 +539,24 @@ function card(it) {
       pop);
   }
 
+  // Оценка — в строке «Сериал · год · ★ 8», чтобы ряд кнопок серии всегда помещался в одну строку
   const rating = it.rating !== null && it.rating !== undefined
-    ? el('span', { class: 'rating', title: 'Моя оценка' }, icon('star', 13), String(it.rating))
+    ? el('span', { class: 'meta-rating', title: 'Моя оценка' }, icon('star', 12), String(it.rating))
     : null;
+  if (rating) meta.push(' · ', rating);
 
   const progress = movie
     ? el('div', { class: 'progress' },
       it.status !== 'done'
         ? el('button', { title: 'Отметить просмотренным', onclick: () => update(it.id, (x) => { x.status = 'done'; }), class: 'with-ic' }, icon('check', 14), 'Посмотрел')
         : null,
-      el('span', { class: 'spacer' }), rating, link)
+      el('span', { class: 'spacer' }), link)
     : el('div', { class: 'progress' },
       el('button', { title: 'Предыдущая серия', onclick: () => bump(it.id, -1), class: 'ep-btn' }, icon('minus', 14)),
       el('span', { class: 'ep' }, `S${pad(it.season)} · E${pad(it.episode)}`),
       el('button', { title: 'Следующая серия', onclick: () => bump(it.id, 1), class: 'ep-btn' }, icon('plus', 14)),
       el('button', { title: 'Следующий сезон (серия = 0)', onclick: () => nextSeason(it.id) }, 'Сезон +'),
-      el('span', { class: 'spacer' }), rating, link);
+      el('span', { class: 'spacer' }), link);
 
   return el('li', { class: 'card glass', 'data-id': it.id },
     el('div', { style: 'cursor:pointer', onclick: () => openForm(it.id), title: 'Редактировать' }, posterEl(it)),
@@ -607,7 +609,7 @@ function nextSeason(id) {
 function show(name) {
   closeAllSelects();
   for (const [k, v] of Object.entries(views)) v.hidden = k !== name;
-  window.scrollTo(0, 0);
+  document.body.scrollTop = 0;
 }
 
 function showList() {
@@ -1392,7 +1394,7 @@ async function openPeople() {
 async function openPerson(pid) {
   personState = { id: pid, filter: 'all' };
   $('#peopleBody').replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'spinner' })));
-  window.scrollTo(0, 0);
+  document.body.scrollTop = 0;
   try {
     const d = await publicGet('/people/' + encodeURIComponent(pid));
     if (personState?.id !== pid) return;
@@ -1443,7 +1445,7 @@ function theirCard(it) {
 function renderPerson(keepScroll = false) {
   const s = personState;
   if (!s?.info) return;
-  const y = window.scrollY;
+  const y = document.body.scrollTop;
   $('#peopleTitle').textContent = s.info.name;
   $('#peopleHud').textContent = 'CATALOG_' + s.id.slice(0, 6).toUpperCase();
   const counts = {};
@@ -1463,7 +1465,7 @@ function renderPerson(keepScroll = false) {
         ...Object.entries(STATUS).filter(([k]) => counts[k]).map(([k, v]) => chip(k, v, counts[k])))),
     list.length ? el('ul', { class: 'list' }, ...list.map(theirCard)) : emptyBox('Пусто', 'В этом разделе ничего нет'),
   );
-  if (keepScroll) window.scrollTo(0, y);
+  if (keepScroll) document.body.scrollTop = y;
 }
 
 $('#peopleBtn').addEventListener('click', openPeople);
