@@ -247,10 +247,49 @@ function scheduleSync(delay = 400) {
   syncTimer = setTimeout(() => sync(), delay);
 }
 
+/* ---------- Служебные подписи (HUD) ---------- */
+
+let syncState = 'OFF';
+function updateHud() {
+  const el2 = document.getElementById('hudQty');
+  if (!el2) return;
+  const shown = listEl.children.length;
+  el2.replaceChildren('QTY: ', el('b', {}, String(shown)), ' // SYNC: ',
+    el('b', { class: syncState === 'ERR' ? 'bad' : '' }, cloud ? syncState : 'LOCAL'));
+}
+
+// Короткий стабильный номер карточки из её id: SR-001734 (сериал) / MV-… (фильм)
+function hashNum(s) {
+  let h = 2166136261;
+  for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+const cardCode = (it) => (kindOf(it) === 'movie' ? 'MV' : 'SR') + '-' + String(hashNum(it.id) % 1000000).padStart(6, '0');
+
+// Декоративный штрихкод из id карточки
+function barcodeEl(seed, w = 74, h = 12) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('width', w); svg.setAttribute('height', h);
+  svg.setAttribute('class', 'barcode'); svg.setAttribute('aria-hidden', 'true');
+  let x = 0, n = hashNum(seed), out = '';
+  while (x < w) {
+    n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+    const bw = 1 + (n % 3), gap = 1 + ((n >>> 4) % 2);
+    if (x + bw > w) break;
+    out += `<rect x="${x}" y="0" width="${bw}" height="${h}" fill="currentColor"/>`;
+    x += bw + gap;
+  }
+  svg.innerHTML = out;
+  return svg;
+}
+
 function setCloudStatus(state, text) {
   const s = $('#cloudStatus');
   s.hidden = !cloud;
-  s.className = 'cloud ' + state;
+  s.className = 'icon-btn cloud ' + state;
+  syncState = { ok: 'OK', busy: '…', err: 'ERR', off: 'OFF' }[state] || 'OFF';
+  updateHud();
   const mark = { ok: 'check', err: 'alert' }[state];
   s.replaceChildren(state === 'busy' ? el('span', { class: 'spinner' }) : icon('cloud', 17),
     mark ? el('span', { class: 'cloud-mark' }, icon(mark, 10)) : '');
@@ -372,6 +411,7 @@ function render() {
   renderChips();
   const data = filtered();
   listEl.replaceChildren(...data.map(card));
+  updateHud();
   const empty = $('#empty');
   empty.hidden = data.length > 0;
   empty.replaceChildren(...(items.length
@@ -468,6 +508,11 @@ function card(it) {
   return el('li', { class: 'card glass' },
     el('div', { style: 'cursor:pointer', onclick: () => openForm(it.id), title: 'Редактировать' }, posterEl(it)),
     el('div', { class: 'card-body' },
+      el('div', { class: 'card-hud hud' },
+        el('span', {}, 'ID: ', cardCode(it)),
+        el('span', { class: 'mini-hazard' }),
+        movie ? null : el('span', {}, `S${pad(it.season)} `, el('b', {}, it.status === 'watching' ? 'ACTIVE' : '')),
+        barcodeEl(it.id)),
       el('div', { class: 'card-head' },
         el('div', { style: 'min-width:0' },
           el('div', { class: 'card-title', title: 'Редактировать', onclick: () => openForm(it.id) }, it.title),
