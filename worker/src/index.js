@@ -1,6 +1,7 @@
 import { appPage } from './app.js';
 import { handleUpdate, webhookSecret } from './bot.js';
 import { STATUSES, str, int, escapeHtml, clean, rowToItem, UPSERT, listItems, fetchPage } from './shared.js';
+import { parse as parsePage, looksBlocked } from './parse.js';
 
 // API картотеки поверх Cloudflare D1. У каждого пользователя своя картотека.
 //
@@ -12,6 +13,9 @@ import { STATUSES, str, int, escapeHtml, clean, rowToItem, UPSERT, listItems, fe
 //   GET  /me                         — кто я
 //   POST /me/public                  — { public: true|false } — показывать ли свою картотеку в «Подборках»
 //   POST /auth/webapp                — { initData } — вход из Telegram Mini App → { token, user }
+//   POST /auth/web                   — { данные кнопки Telegram } — вход на сайте (веб-версия) → { token, user }
+//
+// Веб-версия: статические файлы из worker/site (главная страница, каталог сериалов catalog/shows.json)
 //
 // Подборки (без входа):
 //   GET  /people                     — открытые картотеки других людей
@@ -26,6 +30,7 @@ import { STATUSES, str, int, escapeHtml, clean, rowToItem, UPSERT, listItems, fe
 //   GET  /items                      — все записи пользователя (без удалённых)
 //   POST /sync                       — { upserts: [item], deletes: [{ id, updatedAt }] } → { items }
 //   GET  /meta?url=…                 — скачивает страницу для парсера (как бот превью ссылок)
+//   GET  /parse?url=…                — то же, но сразу разбирает: { title, kind, year, poster, … }
 //
 // Секреты (npx wrangler secret put …):
 //   TELEGRAM_BOT_TOKEN — токен бота от @BotFather (у бота должен быть /setdomain на адрес этого Worker)
@@ -266,6 +271,17 @@ async function authWebApp(req, env) {
   return json({ token, user: { ...publicUser(row), public: !!row.is_public, publicId: row.public_id || '' } });
 }
 
+// Вход на сайте: кнопка Telegram на странице веб-версии отдаёт подписанные данные пользователя
+async function authWeb(req, env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return json({ error: 'Вход через Telegram не настроен' }, 503);
+  let data;
+  try { data = await req.json(); } catch { return json({ error: 'Некорректный JSON' }, 400); }
+  if (!(await verifyTelegram(data, env.TELEGRAM_BOT_TOKEN))) return json({ error: 'Telegram не подтвердил вход' }, 401);
+  const token = await loginUser(env, data);
+  const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(String(data.id)).first();
+  return json({ token, user: { ...publicUser(row), public: !!row?.is_public, publicId: row?.public_id || '' } });
+}
+
 async function setupBot(url, env) {
   if (!env.TELEGRAM_BOT_TOKEN) return json({ error: 'Нет TELEGRAM_BOT_TOKEN' }, 503);
   const call = async (method, payload) => (await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -385,6 +401,19 @@ async function sync(req, env, userId) {
 
 // Есть ли в странице то, ради чего мы её качали
 
+// Разбор страницы на сервере (тот же парсер, что у бота)
+async function parseUrl(target) {
+  try {
+    const page = await fetchPage(target);
+    const data = parsePage(page.html, page.finalUrl);
+    if (looksBlocked(data)) return json({ error: 'Сайт не пускает сервер (защита от ботов). Добавьте через расширение — оно читает открытую вкладку.' }, 422);
+    if (!data.url) data.url = target;
+    return json({ data });
+  } catch (err) {
+    return json({ error: err.message }, err.status || 502);
+  }
+}
+
 async function meta(target) {
   try {
     return json(await fetchPage(target));
@@ -422,6 +451,7 @@ export default {
         });
       }
       if (req.method === 'POST' && pathname === '/auth/webapp') return await authWebApp(req, env);
+      if (req.method === 'POST' && pathname === '/auth/web') return await authWeb(req, env);
       if (req.method === 'POST' && pathname === '/tg/webhook') {
         // Telegram присылает секрет, заданный в setWebhook, — чужие запросы отбрасываем
         if (!env.TELEGRAM_BOT_TOKEN || !safeEqual(req.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', await webhookSecret(env))) {
@@ -452,6 +482,7 @@ export default {
         return json({ ok: true });
       }
       if (req.method === 'GET' && pathname === '/meta') return await meta(url.searchParams.get('url'));
+      if (req.method === 'GET' && pathname === '/parse') return await parseUrl(url.searchParams.get('url'));
       if (req.method === 'GET' && pathname === '/items') return json({ items: await listItems(env, user.id) });
       if (req.method === 'POST' && pathname === '/sync') return await sync(req, env, user.id);
       return json({ error: 'Не найдено' }, 404);

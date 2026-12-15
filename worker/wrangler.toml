@@ -7,3 +7,8 @@ binding = "DB"
 database_name = "kartoteka"
 # ID базы D1 «kartoteka»
 database_id = "20011a7d-4e74-433a-90c2-9cb3204aafac"
+
+# Веб-версия (каталог сериалов и картотека в браузере): статические файлы из site/.
+# Файлы отдаются сразу, остальные адреса (API) уходят в Worker.
+[assets]
+directory = "./site"

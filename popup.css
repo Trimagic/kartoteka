@@ -566,4 +566,8 @@ form, .stack { display: flex; flex-direction: column; gap: 10px; }
 .sw.on::after { left: 27px; background: var(--acc); }
 .tg-app { justify-content: center; padding: 9px; color: #fff; text-decoration: none; font: 700 12.5px/1.2 var(--display); text-transform: uppercase; letter-spacing: 0.06em; background: #1a6f99; border: 1px solid #229ed9; }
 .tg-app:hover { background: #229ed9; }
+.web-app { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; text-decoration: none; color: var(--acc);
+  font: 700 12.5px/1.2 var(--display); text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--acc); background: rgba(198,255,0,.06); }
+.web-app:hover { background: var(--acc); color: var(--ink); }
+#peopleView .web-app { margin: 0 0 10px; }
 .p-go .ic { transform: rotate(-90deg); }

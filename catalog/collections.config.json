@@ -1,0 +1,90 @@
+{
+  "excludeGenres": [16, 99, 10767, 10764],
+  "collections": [
+    {
+      "id": "netflix",
+      "label": "Netflix",
+      "source": "network",
+      "networkId": 213,
+      "allPages": true,
+      "minRating": 6,
+      "minVotes": 50
+    },
+    {
+      "id": "korea",
+      "label": "Корея",
+      "source": "idsFile",
+      "file": "korea-ids.json"
+    },
+    {
+      "id": "apple",
+      "label": "Apple TV+",
+      "source": "network",
+      "networkId": 2552,
+      "allPages": true
+    },
+    {
+      "id": "hbo",
+      "label": "HBO",
+      "source": "network",
+      "networkId": 49,
+      "allPages": true
+    },
+    {
+      "id": "warner",
+      "label": "Warner Bros.",
+      "source": "company",
+      "companyId": 1957,
+      "allPages": true
+    },
+    {
+      "id": "paramount",
+      "label": "Paramount+",
+      "source": "network",
+      "networkId": 4330,
+      "allPages": true
+    },
+    {
+      "id": "amc",
+      "label": "AMC",
+      "source": "network",
+      "networkId": 174,
+      "allPages": true
+    },
+    {
+      "id": "fx",
+      "label": "FX",
+      "source": "network",
+      "networkId": 88,
+      "allPages": true
+    },
+    {
+      "id": "showtime",
+      "label": "Showtime",
+      "source": "network",
+      "networkId": 67,
+      "allPages": true
+    },
+    {
+      "id": "starz",
+      "label": "Starz",
+      "source": "network",
+      "networkId": 318,
+      "allPages": true
+    },
+    {
+      "id": "amazon",
+      "label": "Amazon",
+      "source": "company",
+      "companyIds": [208220, 208227, 208231, 208235, 208236, 208239, 208240, 208241, 20580, 208283, 208370, 208371, 218285, 218287],
+      "allPages": true
+    },
+    {
+      "id": "20th",
+      "label": "20th Television",
+      "source": "company",
+      "companyIds": [21659, 236166, 1556],
+      "allPages": true
+    }
+  ]
+}

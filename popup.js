@@ -1298,6 +1298,8 @@ $('#logoutBtn').addEventListener('click', async () => {
 /* ---------- Публичность своей картотеки ---------- */
 
 function renderShare() {
+  const base = (cloud?.url || DEFAULT_API).replace(/\/+$/, '');
+  for (const a of document.querySelectorAll('.web-link')) a.href = base + '/' + (a.closest('#peopleView') ? '#/catalog/all' : '');
   const tgUser = cloud && cloud.mode !== 'key';
   $('#shareRow').hidden = !tgUser;
   const on = !!cloud?.user?.public;
