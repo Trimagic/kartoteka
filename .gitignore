@@ -1,0 +1,14 @@
+# Секреты — никогда не коммитить
+worker/api-token.txt
+.dev.vars
+worker/.dev.vars
+*.env
+.env*
+
+# Кэш и служебное wrangler / node
+worker/.wrangler/
+.wrangler/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

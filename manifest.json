@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Картотека сериалов",
+  "version": "1.4.0",
+  "description": "Личная картотека сериалов и фильмов: прогресс по сериям, оценки, заметки, парсер ссылок и синхронизация через Cloudflare D1.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Картотека сериалов",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "auth.html"
+      ],
+      "matches": [
+        "https://*/*"
+      ]
+    }
+  ]
+}

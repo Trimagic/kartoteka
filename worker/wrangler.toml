@@ -1,0 +1,9 @@
+name = "kartoteka-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kartoteka"
+# ID базы D1 «kartoteka»
+database_id = "20011a7d-4e74-433a-90c2-9cb3204aafac"

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Картотека сериалов</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+
+  <!-- ===== Список ===== -->
+  <section id="listView" class="view">
+    <header class="top">
+      <div class="brand">
+        <img class="logo" src="icons/icon128.png" alt="">
+        <h1>Картотека<small>сериалы и фильмы</small></h1>
+      </div>
+      <div class="top-actions">
+        <button id="cloudStatus" class="icon-btn cloud" hidden></button>
+        <button id="parseBtn" class="icon-btn" title="Добавить по ссылкам"><i data-icon="link" data-size="17"></i></button>
+        <button id="settingsBtn" class="icon-btn" title="Аккаунт и облако"><i data-icon="user" data-size="17"></i></button>
+        <button id="addBtn" class="icon-btn primary" title="Добавить вручную"><i data-icon="plus" data-size="18"></i></button>
+      </div>
+    </header>
+
+    <div class="glass toolbar">
+      <div class="search"><input id="search" type="search" placeholder="Поиск по названию, жанрам, заметкам…"></div>
+      <div class="row">
+        <select id="kindFilter" data-glass>
+          <option value="all">Всё</option>
+          <option value="series">Сериалы</option>
+          <option value="movie">Фильмы</option>
+        </select>
+        <select id="sortBy" data-glass>
+          <option value="updated">Недавние</option>
+          <option value="title">По названию</option>
+          <option value="rating">По оценке</option>
+          <option value="year">По году</option>
+        </select>
+      </div>
+      <div id="chips" class="chips"></div>
+    </div>
+
+    <ul id="list" class="list"></ul>
+    <div id="empty" class="empty" hidden></div>
+
+    <footer class="bottom">
+      <span id="stats" class="stats"></span>
+      <div class="btns">
+        <button id="exportBtn" class="small with-ic"><i data-icon="download" data-size="14"></i>Экспорт</button>
+        <label class="file-btn small with-ic"><i data-icon="upload" data-size="14"></i>Импорт
+          <input id="importInput" type="file" accept="application/json" hidden>
+        </label>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ===== Форма ===== -->
+  <section id="formView" class="view" hidden>
+    <header class="top">
+      <button id="backBtn" class="small with-ic back-btn"><i data-icon="back" data-size="15"></i>Назад</button>
+      <h1 id="formTitle">Новая карточка</h1>
+      <span class="top-spacer"></span>
+    </header>
+
+    <form id="form" autocomplete="off" class="glass panel">
+      <div class="field">Ссылка — подтяну название, постер и описание
+        <div class="field-inline">
+          <input name="url" type="url" placeholder="https://…">
+          <button type="button" id="fetchMetaBtn" title="Подтянуть данные по ссылке" class="icon-btn field-btn"><i data-icon="refresh" data-size="16"></i></button>
+        </div>
+      </div>
+      <button type="button" id="fromTabBtn" class="small with-ic"><i data-icon="tab" data-size="14"></i>Заполнить с текущей вкладки</button>
+      <p id="formMsg" class="msg" hidden></p>
+      <div id="dupBox" class="dup" hidden></div>
+
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="kind" value="series" checked><span><i data-icon="tv" data-size="14"></i>Сериал</span></label>
+        <label><input type="radio" name="kind" value="movie"><span><i data-icon="film" data-size="14"></i>Фильм</span></label>
+      </div>
+
+      <div class="form-hero">
+        <div id="posterPreview" class="poster big">?</div>
+        <div class="stack">
+          <label class="field">Название *
+            <input name="title" required maxlength="200">
+          </label>
+          <label class="field">Постер (ссылка на картинку)
+            <input name="poster" type="url" placeholder="https://…/poster.jpg">
+          </label>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">Статус
+          <select name="status" data-glass>
+            <option value="watching">Смотрю</option>
+            <option value="planned">Буду смотреть</option>
+            <option value="done">Просмотрено</option>
+            <option value="paused">На паузе</option>
+            <option value="dropped">Брошено</option>
+          </select>
+        </div>
+        <label class="field">Оценка 0–10
+          <input name="rating" type="number" min="0" max="10" step="1" placeholder="—">
+        </label>
+      </div>
+
+      <div class="row">
+        <label class="field series-only">Сезон
+          <input name="season" type="number" min="0" value="1">
+        </label>
+        <label class="field series-only">Серия
+          <input name="episode" type="number" min="0" value="0">
+        </label>
+        <label class="field">Год
+          <input name="year" type="number" min="1800" max="2200" placeholder="—">
+        </label>
+      </div>
+
+      <label class="field">Жанры / теги (через запятую)
+        <input name="tags" placeholder="драма, фантастика">
+      </label>
+
+      <label class="field">Описание
+        <textarea name="description" rows="3" placeholder="Подтянется по ссылке"></textarea>
+      </label>
+
+      <label class="field">Ещё ссылки (другие сайты, по одной на строку)
+        <textarea name="links" rows="2" placeholder="https://…"></textarea>
+      </label>
+
+      <label class="field">Мои заметки
+        <textarea name="notes" rows="2" placeholder="Остановился на моменте, где…"></textarea>
+      </label>
+
+      <div class="actions">
+        <button type="button" id="deleteBtn" class="danger" hidden>Удалить</button>
+        <button type="submit" class="primary">Сохранить</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ===== Парсер ссылок ===== -->
+  <section id="parseView" class="view" hidden>
+    <header class="top">
+      <button id="parseBackBtn" class="small with-ic back-btn"><i data-icon="back" data-size="15"></i>Назад</button>
+      <h1>По ссылкам</h1>
+      <span class="top-spacer"></span>
+    </header>
+
+    <div class="glass panel">
+      <p class="hint">Вставьте ссылки на страницы сериалов или фильмов — по одной на строку (Кинопоиск, IMDb, Википедия, онлайн-кинотеатры…). Я подтяну название, постер, год, жанры и описание и сделаю карточки.</p>
+      <textarea id="urlsInput" rows="4" placeholder="https://www.imdb.com/title/tt0903747/&#10;https://ru.wikipedia.org/wiki/Шерлок_(телесериал)"></textarea>
+      <div class="row">
+        <button id="parseTabBtn" class="small with-ic"><i data-icon="tab" data-size="14"></i>Текущая вкладка</button>
+        <button id="parseRunBtn" class="primary small">Подтянуть данные</button>
+      </div>
+      <p id="parseMsg" class="msg"></p>
+    </div>
+
+    <ul id="parseList" class="parse-list" style="margin-top:10px"></ul>
+
+    <div id="parseFooter" class="sticky-bottom" hidden>
+      <div class="row" style="align-items:center">
+        <select id="parseStatus" data-glass>
+          <option value="planned">Как «Буду смотреть»</option>
+          <option value="watching">Как «Смотрю»</option>
+          <option value="done">Как «Просмотрено»</option>
+          <option value="paused">Как «На паузе»</option>
+        </select>
+        <button id="parseAddBtn" class="primary">Добавить</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Облако ===== -->
+  <section id="settingsView" class="view" hidden>
+    <header class="top">
+      <button id="settingsBackBtn" class="small with-ic back-btn"><i data-icon="back" data-size="15"></i>Назад</button>
+      <h1>Аккаунт</h1>
+      <span class="top-spacer"></span>
+    </header>
+
+    <!-- Вошли -->
+    <div id="accountBox" class="glass panel" hidden>
+      <div class="account">
+        <div id="accountAvatar" class="avatar"></div>
+        <div style="min-width:0">
+          <div id="accountName" class="account-name"></div>
+          <div id="accountSub" class="card-meta"></div>
+        </div>
+      </div>
+      <p class="hint">Картотека хранится в облаке и одинакова на всех компьютерах, где вы вошли.</p>
+      <div class="actions">
+        <button type="button" id="syncNowBtn" class="small with-ic"><i data-icon="refresh" data-size="14"></i>Синхронизировать</button>
+        <button type="button" id="logoutBtn" class="danger small with-ic"><i data-icon="logout" data-size="14"></i>Выйти</button>
+      </div>
+    </div>
+
+    <!-- Не вошли -->
+    <div id="loginBox" class="glass panel">
+      <p class="hint">
+        Войдите через Telegram — у вас будет своя картотека в облаке,
+        одинаковая на всех компьютерах. Без входа всё хранится только в этом браузере.
+      </p>
+      <button type="button" id="tgLoginBtn" class="tg-btn">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+        Войти через Telegram
+      </button>
+
+      <details class="adv">
+        <summary>Свой сервер или вход по ключу</summary>
+        <form id="settingsForm" autocomplete="off" class="stack" style="margin-top:10px">
+          <label class="field">Адрес Worker
+            <input name="url" type="url" placeholder="https://kartoteka-api.ВАШ-АККАУНТ.workers.dev">
+          </label>
+          <label class="field">Ключ доступа (API_TOKEN) — только для входа по ключу
+            <input name="token" type="password">
+          </label>
+          <div class="actions">
+            <button type="submit" class="small">Войти по ключу</button>
+          </div>
+        </form>
+      </details>
+    </div>
+
+    <p id="settingsMsg" class="msg" style="margin-top:10px"></p>
+  </section>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="icons.js"></script>
+  <script src="parser.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
