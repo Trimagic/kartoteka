@@ -424,7 +424,8 @@ function card(it) {
   const meta = [icon(movie ? 'film' : 'tv', 13), movie ? 'Фильм' : 'Сериал', it.year ? ' · ' + it.year : null];
 
   const tags = (it.tags || []).length
-    ? el('div', { class: 'tags' }, ...it.tags.slice(0, 4).map((t) => el('span', { class: 'tag' }, t)))
+    ? el('div', { class: 'tags' }, ...it.tags.slice(0, 5).map((t) => el('span', { class: 'tag', title: t }, t)),
+      it.tags.length > 5 ? el('span', { class: 'tag more', title: it.tags.slice(5).join(', ') }, `+${it.tags.length - 5}`) : null)
     : null;
 
   const links = allLinks(it).filter(isSafeUrl);
