@@ -499,7 +499,13 @@ function statusBadge(it) {
   return el('div', { class: 'status-wrap' },
     el('button', {
       type: 'button', class: `badge badge-btn st-${it.status}`, title: 'Сменить статус', 'aria-haspopup': 'menu',
-      onclick: (e) => { e.stopPropagation(); togglePop(pop, pop.hidden); },
+      // Меню ищем рядом с нажатой кнопкой, а не по замыканию: после обновления карточки на месте (morph)
+      // замыкание указывало бы на копию меню, которой нет на экране
+      onclick: (e) => {
+        e.stopPropagation();
+        const p = e.currentTarget.parentElement.querySelector('.status-pop');
+        togglePop(p, p.hidden);
+      },
     }, STATUS[it.status] || it.status, icon('chevron', 11)),
     pop);
 }
@@ -526,8 +532,8 @@ function card(it) {
         type: 'button', class: 'icon-link links-btn', title: `Ссылок: ${links.length}`,
         onclick: (e) => {
           e.stopPropagation();
-          const open = pop.hidden;
-          togglePop(pop, open);
+          const p = e.currentTarget.parentElement.querySelector('.links-pop');
+          togglePop(p, p.hidden);
         },
       }, icon('external', 14), el('span', { class: 'links-count' }, String(links.length))),
       pop);
