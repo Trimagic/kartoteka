@@ -90,7 +90,7 @@ input:focus{outline:none;border-color:var(--acc)}
 .chud{display:flex;align-items:center;gap:8px;margin-bottom:3px}
 .chud .mh{width:30px;height:5px;background:repeating-linear-gradient(-55deg,#5b5b60 0 3px,transparent 3px 6px)}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.title{font:700 20px/1.02 var(--display);text-transform:uppercase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.title{font:700 20px/1.02 var(--display);text-transform:uppercase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:break-word;hyphens:auto}
 .meta{color:var(--muted);font:500 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.04em;margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .meta .ic{color:var(--acc)}
 .desc{color:var(--faint);font-size:12px;margin-top:5px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -138,6 +138,7 @@ select.badge option{background:#0d0d0e;color:var(--text)}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);z-index:100;padding:10px 14px;
   font:500 12px/1.4 var(--mono);text-transform:uppercase;color:var(--acc);background:#0b0b0c;border:1px solid var(--acc);opacity:0;pointer-events:none;
   transition:opacity .16s,transform .16s;max-width:calc(100% - 28px);text-align:center}
+@media (max-width:380px){.card{gap:10px;padding:9px}.poster{flex-basis:58px;width:58px;height:86px}.title{font-size:17px}.head{flex-direction:column;gap:5px}.row button{padding:0 8px}.ep{font-size:14px;padding:0 8px}}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
