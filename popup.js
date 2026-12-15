@@ -76,7 +76,12 @@ function el(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs)) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') node.className = v;
-    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (k.startsWith('on')) {
+      const type = k.slice(2);
+      if (!node._on) node._on = {};
+      if (!node._on[type]) node.addEventListener(type, (e) => node._on[type]?.(e));
+      node._on[type] = v;
+    }
     else if (k === 'checked' || k === 'value') node[k] = v;
     else node.setAttribute(k, v === true ? '' : v);
   }
@@ -119,6 +124,7 @@ function toast(text) {
 const posterCache = new Map();
 const failedPosters = new Set();
 let postersUsed = new Set(); // картинки, уже занятые в текущей перерисовке списка
+let reusePosters = true;     // false — когда карточка строится только для сравнения (morph)
 
 function posterEl(it, cls = 'poster') {
   const letter = (it.title || '?').trim().charAt(0).toUpperCase() || '?';
@@ -126,7 +132,7 @@ function posterEl(it, cls = 'poster') {
   const src = it.poster;
   if (src && isSafeUrl(src) && !failedPosters.has(src)) {
     const cacheable = cls === 'poster';
-    let img = cacheable && posterCache.get(src);
+    let img = cacheable && reusePosters && posterCache.get(src);
     if (!img || postersUsed.has(img) || (img.parentNode && !listEl.contains(img))) {
       img = el('img', { src, alt: '', decoding: 'async', referrerpolicy: 'no-referrer' });
       img.addEventListener('error', () => {
@@ -136,7 +142,7 @@ function posterEl(it, cls = 'poster') {
         img.remove();
         if (b) b.textContent = b.dataset.letter || '?';
       });
-      if (cacheable) posterCache.set(src, img);
+      if (cacheable && reusePosters) posterCache.set(src, img);
     }
     if (cacheable) postersUsed.add(img);
     box.dataset.letter = letter;
@@ -407,11 +413,49 @@ function renderChips() {
   $('#stats').textContent = items.length ? `${series} ${plural(series, 'сериал', 'сериала', 'сериалов')} · ${items.length - series} ${plural(items.length - series, 'фильм', 'фильма', 'фильмов')}` : '';
 }
 
+// Переносит отличия из нового дерева в уже показанное: узлы на экране остаются те же,
+// меняются только текст, атрибуты и обработчики. Так нет мигания и не сбивается наведение курсора.
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+  if (a.nodeType === Node.TEXT_NODE) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.nodeType !== Node.ELEMENT_NODE) return;
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  if (b._on) {
+    for (const type of Object.keys(b._on)) {
+      if (!a._on) a._on = {};
+      if (!a._on[type]) a.addEventListener(type, (e) => a._on[type]?.(e));
+    }
+    a._on = { ...b._on };
+  } else if (a._on) a._on = {};
+  if ('value' in b && a.value !== b.value && b.nodeName !== 'IMG') a.value = b.value;
+  const ac = [...a.childNodes];
+  const bc = [...b.childNodes];
+  for (let i = 0; i < bc.length; i++) {
+    if (i < ac.length) morph(ac[i], bc[i]);
+    else a.append(bc[i]);
+  }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+}
+
 function render() {
   postersUsed = new Set();
   renderChips();
   const data = filtered();
-  listEl.replaceChildren(...data.map(card));
+  // Карточки, которые уже на экране, обновляем на месте (по id), новые вставляем, лишние убираем
+  const shown = new Map([...listEl.children].map((li) => [li.dataset.id, li]));
+  const nodes = data.map((it) => {
+    const prev = shown.get(it.id);
+    if (!prev) return card(it);
+    shown.delete(it.id);
+    reusePosters = false; // постер старой карточки остаётся на месте, новый img не забираем
+    const fresh = card(it);
+    reusePosters = true;
+    morph(prev, fresh);
+    return prev;
+  });
+  for (const li of shown.values()) li.remove();
+  nodes.forEach((n, i) => { if (listEl.children[i] !== n) listEl.insertBefore(n, listEl.children[i] || null); });
   updateHud();
   const empty = $('#empty');
   empty.hidden = data.length > 0;
@@ -506,7 +550,7 @@ function card(it) {
       el('button', { title: 'Следующий сезон (серия = 0)', onclick: () => nextSeason(it.id) }, 'Сезон +'),
       el('span', { class: 'spacer' }), rating, link);
 
-  return el('li', { class: 'card glass' },
+  return el('li', { class: 'card glass', 'data-id': it.id },
     el('div', { style: 'cursor:pointer', onclick: () => openForm(it.id), title: 'Редактировать' }, posterEl(it)),
     el('div', { class: 'card-body' },
       el('div', { class: 'card-hud hud' },
