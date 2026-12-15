@@ -38,6 +38,9 @@ const ICONS = {
   play: '<path fill="currentColor" stroke="none" d="M7 4v16l13-8z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>',
+  puzzle: '<path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57c.47.47.7 1.09.7 1.7s-.23 1.24-.7 1.7l-1.61 1.62a.98.98 0 0 1-.84.27c-.47-.07-.8-.48-.97-.92a2.5 2.5 0 1 0-3.21 3.21c.44.17.85.5.92.97a.98.98 0 0 1-.27.84l-1.61 1.61a2.4 2.4 0 0 1-3.41 0l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.47-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88l-1.57-1.57a2.4 2.4 0 0 1 0-3.41L4.23 8.77c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53a2.4 2.4 0 0 1 3.4 0l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.47.18-.9.53-.97 1.02Z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -479,6 +482,7 @@ function renderNav() {
     link('#/', 'folder', 'Моя картотека', S.me ? S.items.length : undefined, r.name === 'mine'),
     link('#/links', 'link', 'Добавить по ссылке', undefined, r.name === 'links'),
     link('#/people', 'users', 'Подборки людей', undefined, r.name === 'people'),
+    link('#/install', 'puzzle', 'Расширение для браузера', undefined, r.name === 'install'),
     el('div', { class: 'nav-h hud' }, 'Каталог сериалов', el('span', { class: 'rule' })),
     ...(S.cols.length ? S.cols : [{ id: 'all', label: 'Все сериалы' }]).map((c) =>
       link('#/catalog/' + c.id, c.id === 'all' ? 'grid' : 'tv', c.label, c.shows?.length, (r.name === 'catalog' || r.name === 'show') && (r.arg || 'all') === c.id && r.name === 'catalog')),
@@ -492,7 +496,7 @@ function parseHash() {
   return { name: name || 'mine', arg: rest.length ? decodeURIComponent(rest.join('/')) : '' };
 }
 
-const VIEWS = { mine: viewMine, catalog: viewCatalog, show: viewShow, links: viewLinks, people: viewPeople };
+const VIEWS = { mine: viewMine, catalog: viewCatalog, show: viewShow, links: viewLinks, people: viewPeople, install: viewInstall };
 let cur = null;   // { hash, node, view, route }
 let saved = null; // последний список (каталог, картотека) — при возврате «назад» он показывается как был, с прокруткой
 let seq = 0;
@@ -1168,6 +1172,75 @@ async function viewPerson(node, pid) {
   }
   update();
   return { keep: true, update };
+}
+
+/* ---------- Установка расширения ---------- */
+
+// Расширение ставится из архива («Загрузить распакованное»); браузер определяем, чтобы показать нужный адрес страницы расширений
+function browserInfo() {
+  const ua = navigator.userAgent;
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(ua);
+  if (/YaBrowser\//.test(ua)) return { name: 'Яндекс Браузер', page: 'browser://extensions', ok: !mobile };
+  if (/OPR\//.test(ua)) return { name: 'Opera', page: 'opera://extensions', ok: !mobile };
+  if (/Edg\//.test(ua)) return { name: 'Microsoft Edge', page: 'edge://extensions', ok: !mobile, devMode: 'Режим разработчика (слева внизу)' };
+  if (/Firefox\//.test(ua)) return { name: 'Firefox', ok: false };
+  if (/Chrome\//.test(ua)) return { name: 'Chrome', page: 'chrome://extensions', ok: !mobile };
+  return { name: /Safari\//.test(ua) ? 'Safari' : 'этот браузер', ok: false };
+}
+
+async function viewInstall(node) {
+  const b = browserInfo();
+  const page = b.page || 'chrome://extensions';
+  let info = null;
+  try { info = await fetch('download/extension.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null); } catch {}
+  const file = info?.file || 'download/kartoteka-extension.zip';
+  const size = info?.size ? ` · ${Math.max(1, Math.round(info.size / 1024))} КБ` : '';
+
+  const copyBtn = el('button', { class: 'ghost', onclick: async () => {
+    try { await navigator.clipboard.writeText(page); toast('Скопировано: ' + page); }
+    catch { toast('Скопируйте адрес вручную: ' + page); }
+  } }, icon('copy', 14), 'Копировать');
+
+  const step = (n, title, ...body) => el('li', { class: 'ist glass' },
+    el('div', { class: 'ist-n' }, String(n).padStart(2, '0')),
+    el('div', { class: 'ist-b' }, el('b', {}, title), ...body));
+
+  const warn = !b.ok
+    ? el('div', { class: 'inotice' }, icon('x', 16),
+      el('span', {}, b.name === 'Firefox' || b.name === 'Safari'
+        ? `${b.name} не подходит: расширение работает в Chrome, Edge, Яндекс Браузере и Opera на компьютере.`
+        : 'На телефоне расширения не ставятся. Откройте эту страницу на компьютере — или пользуйтесь веб-версией и ботом в Telegram.'))
+    : null;
+
+  node.replaceChildren(
+    topBar('Расширение для браузера', ['VERSION // ', el('b', {}, info?.version || '—'), ' // ', el('b', {}, b.ok ? b.name.toUpperCase() : 'НЕ ПОДДЕРЖИВАЕТСЯ')]),
+    el('div', { class: 'install' },
+      el('div', { class: 'ihero glass' },
+        el('img', { src: 'assets/icon128.png', alt: '', width: 72, height: 72 }),
+        el('div', { class: 'ihero-t' },
+          el('b', {}, 'Картотека — кнопка в браузере'),
+          el('p', {}, 'Открыли сериал на любом сайте — нажали значок, и он в картотеке: название, постер, сезон и серия. Отметки серий, оценки и заметки синхронизируются с этой веб-версией и ботом.')),
+        el('a', { class: 'btn primary big', href: file, download: 'kartoteka-extension.zip' }, icon('download', 16), 'Скачать', el('span', { class: 'sz' }, size))),
+      warn,
+      el('ol', { class: 'isteps' },
+        step(1, 'Распакуйте архив',
+          el('p', {}, 'Нажмите «Скачать», откройте архив и перенесите папку ', el('code', {}, 'kartoteka'), ' в постоянное место, например в «Документы». Не удаляйте её потом — браузер берёт расширение из этой папки.')),
+        step(2, 'Откройте страницу расширений',
+          el('p', {}, 'Вставьте адрес в строку браузера и нажмите Enter (ссылкой такие страницы открыть нельзя — браузер не разрешает):'),
+          el('div', { class: 'iaddr' }, el('code', {}, page), copyBtn),
+          b.ok ? null : el('p', { class: 'dim' }, 'Edge — edge://extensions, Яндекс — browser://extensions, Opera — opera://extensions.')),
+        step(3, 'Включите режим разработчика',
+          el('p', {}, 'Переключатель «', b.devMode || 'Режим разработчика (справа вверху)', '». Это нужно, потому что расширение ставится не из магазина.')),
+        step(4, 'Загрузите папку',
+          el('p', {}, 'Нажмите «Загрузить распакованное расширение» и выберите папку ', el('code', {}, 'kartoteka'), ' — ту, где лежит manifest.json.')),
+        step(5, 'Закрепите и войдите',
+          el('p', {}, 'Нажмите значок пазла на панели браузера и закрепите «Картотеку сериалов». Откройте её и войдите через Telegram — подтянется всё, что уже есть в картотеке.'))),
+      el('div', { class: 'imore glass' },
+        el('b', {}, 'Обновление'),
+        el('p', {}, 'Скачайте архив заново, замените содержимое папки ', el('code', {}, 'kartoteka'), ' и на странице расширений нажмите круглую стрелку «Обновить» у картотеки. Данные не пропадут — они хранятся в аккаунте.'),
+        el('b', {}, 'Без расширения'),
+        el('p', {}, 'Всё основное есть и здесь: ', el('a', { href: '#/' }, 'моя картотека'), ', ', el('a', { href: '#/catalog/all' }, 'каталог'), ' и ', el('a', { href: '#/links' }, 'добавление по ссылке'), '. Расширение удобнее тем, что читает открытую вкладку — даже на сайтах, которые не пускают сервер.'))));
+  return {};
 }
 
 /* ---------- Запуск ---------- */
