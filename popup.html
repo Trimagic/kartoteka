@@ -17,6 +17,7 @@
       </div>
       <div class="top-actions">
         <button id="cloudStatus" class="icon-btn cloud" hidden></button>
+        <button id="peopleBtn" class="icon-btn" title="Подборки других людей"><i data-icon="users" data-size="17"></i></button>
         <button id="parseBtn" class="icon-btn" title="Добавить по ссылкам"><i data-icon="link" data-size="17"></i></button>
         <button id="settingsBtn" class="icon-btn" title="Аккаунт и облако"><i data-icon="user" data-size="17"></i></button>
         <button id="addBtn" class="icon-btn primary" title="Добавить вручную"><i data-icon="plus" data-size="18"></i></button>
@@ -176,6 +177,17 @@
     </div>
   </section>
 
+  <!-- ===== Подборки ===== -->
+  <section id="peopleView" class="view" hidden>
+    <header class="top">
+      <button id="peopleBackBtn" class="small with-ic back-btn"><i data-icon="back" data-size="15"></i>Назад</button>
+      <h1 id="peopleTitle">Подборки</h1>
+      <span class="top-spacer"></span>
+    </header>
+    <div class="hud-line hud" aria-hidden="true"><span class="hazard"></span><span>OPEN // <b id="peopleHud">CATALOGS</b></span><span class="rule"></span></div>
+    <div id="peopleBody"></div>
+  </section>
+
   <!-- ===== Облако ===== -->
   <section id="settingsView" class="view" hidden>
     <header class="top">
@@ -194,6 +206,14 @@
         </div>
       </div>
       <p class="hint">Картотека хранится в облаке и одинакова на всех компьютерах, где вы вошли.</p>
+      <div id="shareRow" class="share-row">
+        <div style="flex:1;min-width:0">
+          <div class="share-t">Показывать в подборках</div>
+          <div class="hint" style="font-size:11.5px">Другие увидят ваши карточки. Заметки останутся личными.</div>
+        </div>
+        <button type="button" id="shareSwitch" class="sw" role="switch" aria-checked="false" title="Открыть картотеку для всех"></button>
+      </div>
+      <a id="tgAppLink" class="tg-app with-ic" href="#" target="_blank" rel="noopener" hidden><i data-icon="send" data-size="15"></i>Открыть в Telegram (Mini App)</a>
       <div class="actions">
         <button type="button" id="syncNowBtn" class="small with-ic"><i data-icon="refresh" data-size="14"></i>Синхронизировать</button>
         <button type="button" id="logoutBtn" class="danger small with-ic"><i data-icon="logout" data-size="14"></i>Выйти</button>

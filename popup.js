@@ -45,6 +45,7 @@ const views = {
   form: $('#formView'),
   parse: $('#parseView'),
   settings: $('#settingsView'),
+  people: $('#peopleView'),
 };
 const listEl = $('#list');
 const form = $('#form');
@@ -1152,6 +1153,7 @@ function renderAccount() {
     sForm.token.value = '';
   }
   renderAccountButton();
+  renderShare();
 }
 
 $('#settingsBtn').addEventListener('click', () => {
@@ -1239,6 +1241,184 @@ $('#logoutBtn').addEventListener('click', async () => {
   setCloudStatus('off', '');
   renderAccount();
   setSettingsMsg('Вы вышли. Картотека хранится только в этом браузере.');
+});
+
+/* ---------- Публичность своей картотеки ---------- */
+
+function renderShare() {
+  const tgUser = cloud && cloud.mode !== 'key';
+  $('#shareRow').hidden = !tgUser;
+  const on = !!cloud?.user?.public;
+  const sw = $('#shareSwitch');
+  sw.classList.toggle('on', on);
+  sw.setAttribute('aria-checked', String(on));
+  // Ссылка на Mini App: имя бота знает сервер
+  const a = $('#tgAppLink');
+  a.hidden = true;
+  if (!tgUser) return;
+  // Флаг «открыта ли картотека» мог поменяться в Mini App — уточняем у сервера
+  api('/me').then(async ({ user }) => {
+    if (!cloud || !user) return;
+    cloud.user = { ...cloud.user, ...user };
+    await kv.set('cloud', cloud);
+    sw.classList.toggle('on', !!user.public);
+    sw.setAttribute('aria-checked', String(!!user.public));
+  }).catch(() => {});
+  fetch(cloud.url + '/config').then((r) => r.json()).then((d) => {
+    if (d.bot) { a.href = 'https://t.me/' + encodeURIComponent(d.bot); a.hidden = false; }
+  }).catch(() => {});
+}
+
+$('#shareSwitch').addEventListener('click', async () => {
+  if (!cloud) return;
+  const next = !cloud.user?.public;
+  $('#shareSwitch').classList.toggle('on', next);
+  try {
+    const d = await api('/me/public', { method: 'POST', body: JSON.stringify({ public: next }) });
+    cloud.user = { ...cloud.user, public: d.public, publicId: d.publicId };
+    await kv.set('cloud', cloud);
+    setSettingsMsg(d.public ? 'Картотека видна всем в «Подборках». Заметки скрыты.' : 'Картотека снова видна только вам.', 'ok');
+  } catch (err) {
+    setSettingsMsg('Не получилось: ' + err.message, 'err');
+  }
+  renderShare();
+});
+
+/* ---------- Подборки других людей ---------- */
+
+const peopleBase = () => (cloud?.url || DEFAULT_API).replace(/\/+$/, '');
+let peopleCache = null;
+let personState = null; // { id, info, items, filter }
+
+async function publicGet(path) {
+  const res = await fetch(peopleBase() + path);
+  let data = null;
+  try { data = await res.json(); } catch { /* не JSON */ }
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function emptyBox(title, text) {
+  return el('div', { class: 'empty' }, el('div', { class: 'big' }, icon('users', 30)), el('b', {}, title), text);
+}
+
+async function openPeople() {
+  personState = null;
+  show('people');
+  $('#peopleTitle').textContent = 'Подборки';
+  $('#peopleHud').textContent = 'CATALOGS';
+  const body = $('#peopleBody');
+  if (!peopleCache) body.replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'spinner' })));
+  try {
+    peopleCache = (await publicGet('/people')).people || [];
+  } catch (err) {
+    body.replaceChildren(emptyBox('Не загрузилось', err.message));
+    return;
+  }
+  if (personState || views.people.hidden) return;
+  const myPid = cloud?.user?.publicId;
+  body.replaceChildren(
+    el('div', { class: 'hud-row hud', style: 'margin-bottom:10px' }, el('span', {}, 'OPEN // PEOPLE'), el('span', { class: 'rule' }),
+      el('span', {}, 'QTY: ', el('b', {}, String(peopleCache.length)))),
+    peopleCache.length
+      ? el('div', { class: 'list' }, ...peopleCache.map((p) => el('button', { type: 'button', class: 'person glass', onclick: () => openPerson(p.id) },
+        el('div', { class: 'p-top' }, avatarEl(p, 'avatar sm'),
+          el('div', { style: 'min-width:0;flex:1' },
+            el('div', { class: 'p-name' }, p.name, p.id === myPid ? el('span', { class: 'you' }, 'ВЫ') : null),
+            el('div', { class: 'card-meta' }, `${p.total} карт. · смотрит ${p.watching} · просмотрено ${p.done}`)),
+          el('span', { class: 'p-go' }, icon('chevron', 18))),
+        p.posters.length ? el('div', { class: 'strip' }, ...[0, 1, 2, 3].map((i) => {
+          const u = p.posters[i];
+          const b = el('div');
+          if (u && isSafeUrl(u)) b.append(el('img', { src: u, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }));
+          return b;
+        })) : null)))
+      : emptyBox('Пока пусто', cloud && cloud.mode !== 'key'
+        ? 'Никто ещё не открыл свою картотеку. Включите «Показывать в подборках» в аккаунте.'
+        : 'Никто ещё не открыл свою картотеку. Войдите через Telegram, чтобы показать свою.'),
+  );
+}
+
+async function openPerson(pid) {
+  personState = { id: pid, filter: 'all' };
+  $('#peopleBody').replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'spinner' })));
+  window.scrollTo(0, 0);
+  try {
+    const d = await publicGet('/people/' + encodeURIComponent(pid));
+    if (personState?.id !== pid) return;
+    Object.assign(personState, { info: d.person, items: d.items || [] });
+    renderPerson();
+  } catch (err) {
+    $('#peopleBody').replaceChildren(emptyBox('Не открылось', err.message));
+  }
+}
+
+function theirCard(it) {
+  const movie = kindOf(it) === 'movie';
+  const mine = findMatches({ title: it.title, url: it.url })[0];
+  const take = el('button', {
+    type: 'button', class: 'take' + (mine ? '' : ' primary'), disabled: !!mine,
+    title: mine ? 'У вас уже есть: ' + mine.item.title : 'Добавить в свою картотеку как «Буду смотреть»',
+    onclick: async () => {
+      const now = Date.now();
+      await saveItem({
+        id: uid(), createdAt: now, title: it.title, kind: movie ? 'movie' : 'series', status: 'planned', rating: null,
+        season: movie ? 0 : 1, episode: 0, year: it.year ?? null, tags: it.tags || [], url: it.url || '',
+        links: (it.links || []).filter(isSafeUrl).slice(0, 20), poster: it.poster || '', description: it.description || '', notes: '',
+      });
+      toast(`«${it.title}» — в вашей картотеке`);
+      renderPerson(true);
+    },
+  }, icon(mine ? 'check' : 'plus', 13), mine ? 'Уже есть' : 'Себе');
+  const links = [it.url, ...(it.links || [])].filter(isSafeUrl);
+  return el('li', { class: 'card glass' },
+    posterEl(it, 'poster nocache'),
+    el('div', { class: 'card-body' },
+      el('div', { class: 'card-hud hud' }, el('span', {}, 'ID: ', cardCode(it)), el('span', { class: 'mini-hazard' }), barcodeEl(it.id)),
+      el('div', { class: 'card-head' },
+        el('div', { style: 'min-width:0' },
+          el('div', { class: 'card-title', style: 'cursor:default' }, it.title),
+          el('div', { class: 'card-meta with-ic' }, icon(movie ? 'film' : 'tv', 13), movie ? 'Фильм' : 'Сериал', it.year ? ' · ' + it.year : null)),
+        el('span', { class: `badge static st-${it.status}` }, STATUS[it.status] || it.status)),
+      (it.tags || []).length ? el('div', { class: 'tags' }, ...it.tags.slice(0, 4).map((t) => el('span', { class: 'tag' }, t))) : null,
+      it.description ? el('div', { class: 'card-desc' }, it.description) : null,
+      el('div', { class: 'progress' },
+        movie ? null : el('span', { class: 'ep plain' }, `S${pad(it.season)} · E${pad(it.episode)}`),
+        it.rating !== null && it.rating !== undefined ? el('span', { class: 'rating' }, icon('star', 13), String(it.rating)) : null,
+        el('span', { class: 'spacer' }),
+        links[0] ? el('a', { class: 'icon-link', href: links[0], target: '_blank', rel: 'noopener', title: links[0] }, icon('external', 14)) : null,
+        take)));
+}
+
+function renderPerson(keepScroll = false) {
+  const s = personState;
+  if (!s?.info) return;
+  const y = window.scrollY;
+  $('#peopleTitle').textContent = s.info.name;
+  $('#peopleHud').textContent = 'CATALOG_' + s.id.slice(0, 6).toUpperCase();
+  const counts = {};
+  for (const x of s.items) counts[x.status] = (counts[x.status] || 0) + 1;
+  const list = s.items.filter((x) => s.filter === 'all' || x.status === s.filter);
+  const chip = (k, label, n) => el('button', {
+    type: 'button', class: 'chip' + (s.filter === k ? ' active' : ''),
+    onclick: () => { s.filter = k; renderPerson(); },
+  }, label, el('b', {}, String(n)));
+  $('#peopleBody').replaceChildren(
+    el('div', { class: 'glass panel', style: 'margin-bottom:12px' },
+      el('div', { class: 'p-top' }, avatarEl(s.info, 'avatar'),
+        el('div', { style: 'min-width:0' },
+          el('div', { class: 'account-name' }, s.info.name),
+          el('div', { class: 'card-meta' }, `${s.items.length} карточек · «Себе» добавит как «Буду смотреть»`))),
+      el('div', { class: 'chips' }, chip('all', 'Все', s.items.length),
+        ...Object.entries(STATUS).filter(([k]) => counts[k]).map(([k, v]) => chip(k, v, counts[k])))),
+    list.length ? el('ul', { class: 'list' }, ...list.map(theirCard)) : emptyBox('Пусто', 'В этом разделе ничего нет'),
+  );
+  if (keepScroll) window.scrollTo(0, y);
+}
+
+$('#peopleBtn').addEventListener('click', openPeople);
+$('#peopleBackBtn').addEventListener('click', () => {
+  if (personState) openPeople(); else showList();
 });
 
 /* ---------- Экспорт / импорт ---------- */

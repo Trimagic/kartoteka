@@ -34,8 +34,11 @@ CREATE TABLE IF NOT EXISTS users (
   username    TEXT NOT NULL DEFAULT '',
   photo_url   TEXT NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL,
-  last_login  INTEGER NOT NULL
+  last_login  INTEGER NOT NULL,
+  is_public   INTEGER NOT NULL DEFAULT 0,  -- 1 — картотека видна всем в «Подборках»
+  public_id   TEXT                          -- случайный адрес подборки
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_public_id ON users (public_id);
 
 -- Сессии: храним только SHA-256 от токена, сам токен знает только расширение
 CREATE TABLE IF NOT EXISTS sessions (

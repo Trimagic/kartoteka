@@ -1,3 +1,5 @@
+import { appPage } from './app.js';
+
 // API картотеки поверх Cloudflare D1. У каждого пользователя своя картотека.
 //
 // Вход:
@@ -6,6 +8,16 @@
 //   GET  /auth/telegram/finish       — проверка подписи, создание сессии, возврат на chrome-extension://<id>/auth.html
 //   POST /auth/logout                — завершить сессию
 //   GET  /me                         — кто я
+//   POST /me/public                  — { public: true|false } — показывать ли свою картотеку в «Подборках»
+//   POST /auth/webapp                — { initData } — вход из Telegram Mini App → { token, user }
+//
+// Подборки (без входа):
+//   GET  /people                     — открытые картотеки других людей
+//   GET  /people/<publicId>          — карточки одной открытой картотеки (без личных заметок)
+//
+// Telegram Mini App:
+//   GET  /app                        — само приложение (кнопка «Картотека» в меню бота)
+//   POST /admin/setup-bot            — (ключ API_TOKEN) поставить кнопку меню бота на /app
 //
 // Данные (нужен заголовок Authorization: Bearer <токен сессии или API_TOKEN>):
 //   GET  /items                      — все записи пользователя (без удалённых)
@@ -98,7 +110,7 @@ async function getUser(req, env) {
   if (now - row.last_used > 3600 * 1000) {
     await env.DB.prepare('UPDATE sessions SET last_used = ?2 WHERE token_hash = ?1').bind(hash, now).run();
   }
-  return { ...publicUser(row), tokenHash: hash };
+  return { ...publicUser(row), public: !!row.is_public, publicId: row.public_id || '', tokenHash: hash };
 }
 
 /* ---------- Вход через Telegram ---------- */
@@ -208,6 +220,12 @@ async function authFinish(url, env) {
     return back('error=' + encodeURIComponent('Telegram не подтвердил вход — попробуйте ещё раз'));
   }
 
+  const token = await loginUser(env, data);
+  return back('token=' + token, true);
+}
+
+// Сохраняем пользователя Telegram и выдаём новую сессию (токен знает только клиент)
+async function loginUser(env, data) {
   const now = Date.now();
   const id = String(data.id);
   const photo = /^https:\/\//.test(data.photo_url || '') ? data.photo_url : '';
@@ -215,14 +233,113 @@ async function authFinish(url, env) {
     INSERT INTO users (id, first_name, last_name, username, photo_url, created_at, last_login)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
     ON CONFLICT(id) DO UPDATE SET first_name = excluded.first_name, last_name = excluded.last_name,
-      username = excluded.username, photo_url = excluded.photo_url, last_login = excluded.last_login`,
+      username = excluded.username, photo_url = COALESCE(NULLIF(excluded.photo_url, ''), users.photo_url),
+      last_login = excluded.last_login`,
   ).bind(id, str(data.first_name, 100), str(data.last_name, 100), str(data.username, 64), str(photo, 500), now).run();
 
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, last_used) VALUES (?1, ?2, ?3, ?3)')
     .bind(toHex(await sha256(token)), id, now).run();
+  return token;
+}
 
-  return back('token=' + token, true);
+/* ---------- Telegram Mini App ---------- */
+
+// Подпись initData Mini App: secret = HMAC_SHA256("WebAppData", bot_token), hash = HMAC_SHA256(secret, data_check_string)
+async function verifyWebApp(initData, botToken) {
+  const params = new URLSearchParams(initData);
+  const hash = params.get('hash') || '';
+  params.delete('hash');
+  const check = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const hmac = async (key, msg) => {
+    const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return crypto.subtle.sign('HMAC', k, enc.encode(msg));
+  };
+  const secret = await hmac('WebAppData', botToken);
+  const sig = toHex(await hmac(secret, check));
+  if (!hash || !safeEqual(sig, hash.toLowerCase())) return null;
+  const age = Math.floor(Date.now() / 1000) - Number(params.get('auth_date'));
+  if (!Number.isFinite(age) || age < -300 || age > TG_AUTH_MAX_AGE) return null;
+  try { return JSON.parse(params.get('user') || 'null'); } catch { return null; }
+}
+
+async function authWebApp(req, env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return json({ error: 'Вход через Telegram не настроен' }, 503);
+  let body;
+  try { body = await req.json(); } catch { return json({ error: 'Некорректный JSON' }, 400); }
+  const initData = str(body?.initData, 8192);
+  const u = initData && await verifyWebApp(initData, env.TELEGRAM_BOT_TOKEN);
+  if (!u || !u.id) return json({ error: 'Telegram не подтвердил вход' }, 401);
+  const token = await loginUser(env, u);
+  const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?1').bind(String(u.id)).first();
+  return json({ token, user: { ...publicUser(row), public: !!row.is_public, publicId: row.public_id || '' } });
+}
+
+async function setupBot(url, env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return json({ error: 'Нет TELEGRAM_BOT_TOKEN' }, 503);
+  const call = async (method, payload) => (await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  })).json();
+  const appUrl = url.origin + '/app';
+  const menu = await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Картотека', web_app: { url: appUrl } } });
+  const desc = await call('setMyShortDescription', { short_description: 'Картотека сериалов и фильмов: своя и чужие подборки', language_code: 'ru' });
+  return json({ appUrl, menu, desc });
+}
+
+/* ---------- Подборки ---------- */
+
+const PUBLIC_ID_RE = /^[a-z0-9]{6,24}$/;
+
+async function setPublic(req, env, user) {
+  if (!user.id) return json({ error: 'Подборки доступны только при входе через Telegram' }, 400);
+  let body;
+  try { body = await req.json(); } catch { return json({ error: 'Некорректный JSON' }, 400); }
+  const on = !!body?.public;
+  let pid = user.publicId;
+  if (on && !pid) pid = toHex(crypto.getRandomValues(new Uint8Array(6)));
+  await env.DB.prepare('UPDATE users SET is_public = ?2, public_id = ?3 WHERE id = ?1').bind(user.id, on ? 1 : 0, pid || null).run();
+  return json({ public: on, publicId: pid || '' });
+}
+
+const pubPerson = (r) => {
+  const name = [r.first_name, r.last_name].filter(Boolean).join(' ') || 'Без имени';
+  return { id: r.public_id, name, photo: r.photo_url || '' };
+};
+
+async function listPeople(env) {
+  const { results } = await env.DB.prepare(`
+    SELECT u.public_id, u.first_name, u.last_name, u.photo_url,
+      COUNT(*) AS total,
+      SUM(i.status = 'watching') AS watching,
+      SUM(i.status = 'done') AS done,
+      SUM(i.kind = 'movie') AS movies,
+      MAX(i.updated_at) AS updated
+    FROM users u JOIN items i ON i.user_id = u.id AND i.deleted = 0
+    WHERE u.is_public = 1 AND u.public_id IS NOT NULL
+    GROUP BY u.id ORDER BY updated DESC LIMIT 200`).all();
+  const { results: posters } = await env.DB.prepare(`
+    SELECT public_id, poster FROM (
+      SELECT u.public_id, i.poster, ROW_NUMBER() OVER (PARTITION BY i.user_id ORDER BY i.updated_at DESC) AS rn
+      FROM items i JOIN users u ON u.id = i.user_id
+      WHERE u.is_public = 1 AND i.deleted = 0 AND i.poster != ''
+    ) WHERE rn <= 4`).all();
+  const byUser = {};
+  for (const p of posters) (byUser[p.public_id] ||= []).push(p.poster);
+  return json({
+    people: results.map((r) => ({
+      ...pubPerson(r),
+      total: r.total, watching: r.watching || 0, done: r.done || 0, movies: r.movies || 0,
+      updated: r.updated, posters: byUser[r.public_id] || [],
+    })),
+  });
+}
+
+async function personItems(env, pid) {
+  if (!PUBLIC_ID_RE.test(pid)) return json({ error: 'Не найдено' }, 404);
+  const u = await env.DB.prepare('SELECT * FROM users WHERE public_id = ?1 AND is_public = 1').bind(pid).first();
+  if (!u) return json({ error: 'Эта картотека закрыта или не существует' }, 404);
+  const items = (await listItems(env, u.id)).map(({ notes, ...it }) => it); // личные заметки не показываем
+  return json({ person: pubPerson(u), items });
 }
 
 /* ---------- Карточки ---------- */
@@ -403,8 +520,20 @@ export default {
 
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (req.method === 'GET' && pathname === '/config') {
-        return json({ telegram: !!env.TELEGRAM_BOT_TOKEN });
+        let bot = '';
+        try { if (env.TELEGRAM_BOT_TOKEN) bot = await getBotUsername(env); } catch { /* Telegram недоступен */ }
+        return json({ telegram: !!env.TELEGRAM_BOT_TOKEN, bot });
       }
+      if (req.method === 'GET' && (pathname === '/app' || pathname === '/app/')) {
+        let bot = '';
+        try { if (env.TELEGRAM_BOT_TOKEN) bot = await getBotUsername(env); } catch { /* без имени бота */ }
+        return new Response(appPage(bot), {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer' },
+        });
+      }
+      if (req.method === 'POST' && pathname === '/auth/webapp') return await authWebApp(req, env);
+      if (req.method === 'GET' && pathname === '/people') return await listPeople(env);
+      if (req.method === 'GET' && pathname.startsWith('/people/')) return await personItems(env, pathname.slice(8));
 
       const user = await getUser(req, env);
       if (!user) return json({ error: 'Нужно войти заново' }, 401);
@@ -412,6 +541,11 @@ export default {
       if (req.method === 'GET' && pathname === '/me') {
         const { tokenHash, ...pub } = user;
         return json({ user: pub });
+      }
+      if (req.method === 'POST' && pathname === '/me/public') return await setPublic(req, env, user);
+      if (req.method === 'POST' && pathname === '/admin/setup-bot') {
+        if (user.id !== '') return json({ error: 'Только для владельца' }, 403);
+        return await setupBot(url, env);
       }
       if (req.method === 'POST' && pathname === '/auth/logout') {
         if (user.tokenHash) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(user.tokenHash).run();
