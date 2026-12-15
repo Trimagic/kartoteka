@@ -180,10 +180,20 @@ const Parser = (() => {
     return data;
   }
 
+// Знаки препинания в конце — не часть ссылки, но закрывающую скобку оставляем,
+  // если в ссылке есть парная открывающая (…/Шерлок_(телесериал))
+  function trimUrl(u) {
+    for (;;) {
+      const t = u.replace(/[,.;:!?'"»]+$/, '');
+      if (t.endsWith(')') && (t.match(/\(/g) || []).length < (t.match(/\)/g) || []).length) { u = t.slice(0, -1); continue; }
+      return t;
+    }
+  }
+
   // Достаёт ссылки из произвольного текста (по одной на строку, через пробел, вперемешку с текстом)
   function extractUrls(text) {
     const found = String(text || '').match(/https?:\/\/[^\s<>"'«»]+/gi) || [];
-    const clean = found.map((u) => u.replace(/[),.;!?]+$/, '')).map((u) => absUrl(u)).filter(Boolean);
+    const clean = found.map(trimUrl).map((u) => absUrl(u)).filter(Boolean);
     return [...new Set(clean)];
   }
 

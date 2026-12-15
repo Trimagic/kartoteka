@@ -603,7 +603,7 @@ function requestSiteAccess(urls) {
 
 // Похоже ли, что вместо страницы сайт показал заглушку (капча, «доступ запрещён»)
 function looksBlocked(d) {
-  return !d.title || /captcha|robot|робот|access denied|forbidden|attention required|just a moment|доступ (ограничен|запрещ)|^ой!?$|^oops/i.test(d.title);
+  return !d.title || /captcha|robot|робот|не бот|are you human|verify you are|access denied|forbidden|attention required|just a moment|доступ (ограничен|запрещ)|^ой!?$|^oops/i.test(d.title);
 }
 
 // Подтягивает метаданные: сначала напрямую из браузера (с вашими cookie),
