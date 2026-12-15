@@ -89,7 +89,7 @@ async function getItem(env, userId, id) {
 /* ---------- Ответы ---------- */
 
 function statusKeyboard(origin, it) {
-  const btn = (k) => ({ text: (it.status === k ? '● ' : '') + STATUS[k], callback_data: `s:${ST_CODE[k]}:${it.id}` });
+  const btn = (k) => ({ text: (it.status === k ? '✅ ' : '') + STATUS[k], callback_data: `s:${ST_CODE[k]}:${it.id}` });
   return {
     inline_keyboard: [
       [btn('watching'), btn('planned')],
@@ -107,7 +107,7 @@ function cardText(it, head) {
     `${kind}${it.year ? ' · ' + it.year : ''}${it.kind !== 'movie' && it.season ? ` · S${pad(it.season)}E${pad(it.episode)}` : ''}`,
     it.tags?.length ? escapeHtml(it.tags.slice(0, 5).join(', ')) : null,
     it.description ? `\n${escapeHtml(it.description.slice(0, 350))}${it.description.length > 350 ? '…' : ''}` : null,
-    `\nСтатус: <b>${STATUS[it.status] || it.status}</b>`,
+    `\nСтатус: <b>${STATUS[it.status] || it.status}</b> — сменить кнопками ниже`,
   ];
   return lines.filter((x) => x !== null).join('\n');
 }
@@ -243,22 +243,25 @@ async function handleCallback(env, origin, q) {
     const status = CODE_ST[a];
     const it = status && await getItem(env, userId, b);
     if (!it) return answer('Карточка не найдена — возможно, удалена');
-    if (it.status !== status) {
-      it.status = status;
-      it.updatedAt = Date.now();
-      await saveItem(env, userId, it);
-    }
+    // Тот же статус: сообщение не меняется, просто подсказываем (иначе кажется, что кнопка не работает)
+    if (it.status === status) return answer(`Уже «${STATUS[status]}»`);
+    it.status = status;
+    it.updatedAt = Date.now();
+    await saveItem(env, userId, it);
+    // Сначала отвечаем на нажатие — у кнопки сразу пропадают «часики», потом перерисовываем сообщение
+    await answer(`✅ ${STATUS[status]}`);
     // Подпись с текущим статусом тоже обновим (у фото — caption, у текста — text)
     const text = cardText(it, null);
     if (q.message.photo) await tg(env, 'editMessageCaption', { chat_id: chatId, message_id: q.message.message_id, caption: text, parse_mode: 'HTML', reply_markup: statusKeyboard(origin, it) });
     else await tg(env, 'editMessageText', { chat_id: chatId, message_id: q.message.message_id, text, parse_mode: 'HTML', reply_markup: statusKeyboard(origin, it), link_preview_options: { is_disabled: true } });
-    return answer(`${it.title} — ${STATUS[status]}`);
+    return;
   }
 
   if (act === 'l' || act === 'n') {
     const row = await env.DB.prepare('SELECT * FROM bot_pending WHERE key = ?1 AND user_id = ?2').bind(a, userId).first();
     if (!row || Date.now() - row.created_at > PENDING_TTL) return answer('Устарело — пришлите ссылку ещё раз');
     await env.DB.prepare('DELETE FROM bot_pending WHERE key = ?1').bind(a).run();
+    await answer(act === 'l' ? 'Добавляю ссылку…' : 'Добавляю…');
     const { data, itemId } = JSON.parse(row.data);
     let it;
     if (act === 'l') {
@@ -270,7 +273,7 @@ async function handleCallback(env, origin, q) {
     }
     await tg(env, 'deleteMessage', { chat_id: chatId, message_id: q.message.message_id });
     await sendCard(env, chatId, it, act === 'l' ? 'Ссылка добавлена к карточке' : 'Добавлено отдельной карточкой', statusKeyboard(origin, it));
-    return answer(act === 'l' ? 'Ссылка добавлена' : 'Добавлено');
+    return;
   }
 
   return answer('');
