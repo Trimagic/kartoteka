@@ -466,3 +466,39 @@ form, .stack { display: flex; flex-direction: column; gap: 10px; }
 .links-pop a .ic { opacity: 0.6; }
 .dup-inline .dup-row { flex-wrap: wrap; }
 .dup-inline .dup-row button { flex: 1 1 100%; justify-content: center; }
+
+/* ---------- Плашка статуса с выбором ---------- */
+
+.card { position: relative; }
+.card.menu-open { z-index: 15; }
+.status-wrap { position: relative; flex: 0 0 auto; }
+.badge-btn {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  font: inherit; font-size: 10.5px; font-weight: 650; line-height: 1.45; padding: 2px 7px 2px 8px; border-radius: 999px;
+}
+.badge-btn .ic { opacity: 0.7; }
+.badge-btn.st-watching:hover { background: rgba(74, 222, 128, 0.2); border-color: rgba(74, 222, 128, 0.45); }
+.badge-btn.st-planned:hover  { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.45); }
+.badge-btn.st-done:hover     { background: rgba(167, 139, 250, 0.22); border-color: rgba(167, 139, 250, 0.5); }
+.badge-btn.st-paused:hover   { background: rgba(251, 191, 36, 0.2); border-color: rgba(251, 191, 36, 0.45); }
+.badge-btn.st-dropped:hover  { background: rgba(248, 113, 113, 0.2); border-color: rgba(248, 113, 113, 0.45); }
+.badge-btn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+
+.status-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 170px;
+  padding: 5px; border-radius: 11px; background: #141418; border: 1px solid var(--stroke-strong);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 1px;
+}
+.status-opt {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 7px 9px; border: 0; border-radius: 8px; background: transparent; font-size: 12.5px;
+}
+.status-opt:hover { background: rgba(255, 255, 255, 0.07); border: 0; }
+.status-opt.sel { font-weight: 650; }
+.status-opt .ic { margin-left: auto; color: #a78bfa; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; border: 0; padding: 0; }
+.dot.st-watching { background: #4ade80; }
+.dot.st-planned  { background: #38bdf8; }
+.dot.st-done     { background: #a78bfa; }
+.dot.st-paused   { background: #fbbf24; }
+.dot.st-dropped  { background: #f87171; }

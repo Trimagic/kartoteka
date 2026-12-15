@@ -385,6 +385,40 @@ function pad(n) {
   return String(n ?? 0).padStart(2, '0');
 }
 
+// Всплывающие меню карточки (статус, ссылки): открыто только одно; карточку с открытым меню
+// поднимаем над соседними, чтобы меню не пряталось под следующей карточкой
+function closePops() {
+  document.querySelectorAll('.links-pop, .status-pop').forEach((p) => { p.hidden = true; });
+  document.querySelectorAll('.card.menu-open').forEach((c) => c.classList.remove('menu-open'));
+}
+function togglePop(pop, open) {
+  closePops();
+  if (!open) return;
+  pop.hidden = false;
+  pop.closest('.card')?.classList.add('menu-open');
+}
+
+// Плашка статуса — кнопка: нажатие открывает список статусов, выбор сохраняется сразу
+function statusBadge(it) {
+  const pop = el('div', { class: 'status-pop', role: 'menu', hidden: true },
+    ...Object.entries(STATUS).map(([k, v]) => el('button', {
+      type: 'button', role: 'menuitemradio', class: 'status-opt' + (k === it.status ? ' sel' : ''),
+      onclick: async (e) => {
+        e.stopPropagation();
+        closePops();
+        if (k === it.status) return;
+        await update(it.id, (x) => { x.status = k; });
+        toast(`«${it.title}» — ${v}`);
+      },
+    }, el('span', { class: `dot st-${k}` }), v, k === it.status ? icon('check', 13) : null)));
+  return el('div', { class: 'status-wrap' },
+    el('button', {
+      type: 'button', class: `badge badge-btn st-${it.status}`, title: 'Сменить статус', 'aria-haspopup': 'menu',
+      onclick: (e) => { e.stopPropagation(); togglePop(pop, pop.hidden); },
+    }, STATUS[it.status] || it.status, icon('chevron', 11)),
+    pop);
+}
+
 function card(it) {
   const movie = kindOf(it) === 'movie';
   const meta = [icon(movie ? 'film' : 'tv', 13), movie ? 'Фильм' : 'Сериал', it.year ? ' · ' + it.year : null];
@@ -407,8 +441,7 @@ function card(it) {
         onclick: (e) => {
           e.stopPropagation();
           const open = pop.hidden;
-          document.querySelectorAll('.links-pop').forEach((p) => { p.hidden = true; });
-          pop.hidden = !open;
+          togglePop(pop, open);
         },
       }, icon('external', 14), el('span', { class: 'links-count' }, String(links.length))),
       pop);
@@ -439,7 +472,7 @@ function card(it) {
           el('div', { class: 'card-title', title: 'Редактировать', onclick: () => openForm(it.id) }, it.title),
           el('div', { class: 'card-meta with-ic' }, ...meta),
         ),
-        el('span', { class: `badge st-${it.status}` }, STATUS[it.status] || it.status),
+        statusBadge(it),
       ),
       tags,
       !it.notes && it.description ? el('div', { class: 'card-desc' }, it.description) : null,
@@ -1246,4 +1279,5 @@ $('#importInput').addEventListener('change', async (e) => {
 })();
 
 // Закрыть список ссылок карточки по клику мимо
-document.addEventListener('click', () => document.querySelectorAll('.links-pop').forEach((p) => { p.hidden = true; }));
+document.addEventListener('click', closePops);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
