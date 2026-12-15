@@ -254,6 +254,23 @@ label.f > span { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-trans
 .person-c img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.5); }
 .person-c b { font: 600 13px/1.15 var(--display); text-transform: uppercase; }
 .person-c span { font-size: 11.5px; color: var(--faint); }
+.person-c .ph { position: relative; }
+.person-c.link { cursor: pointer; }
+.person-c.link:hover .ph { border-color: var(--acc); }
+.person-c.link:hover img { filter: none; }
+.person-c.link:hover b { color: var(--acc); }
+.person-c .more-n { position: absolute; right: 0; bottom: 0; padding: 3px 7px; background: var(--acc); color: var(--ink); font: 700 11px/1 var(--mono); }
+
+/* Страница человека */
+.name-top { align-items: center; }
+.name-ph { width: 92px; aspect-ratio: 2 / 3; flex: 0 0 auto; border: 1px solid var(--line); background: #0c0c0d; display: grid; place-items: center; color: var(--faint); overflow: hidden; }
+.name-ph img { width: 100%; height: 100%; object-fit: cover; }
+.name-top .top-t { flex: 1; min-width: 0; }
+.name-top .top-t .hud b { color: var(--acc); }
+.name-top .top-t > .hud:first-child { margin: 0 0 8px; color: var(--acc); }
+@media (max-width: 600px) { .name-ph { width: 64px; } .name-top h2 { font-size: 30px; } }
+.bar .chips + .chips { flex-basis: 100%; }
+.snote { font-size: 11.5px; color: var(--acc); opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Ссылки (парсер) */
 .parse-box { padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 980px; }

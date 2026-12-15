@@ -292,6 +292,45 @@ function loadCatalog() {
   return S.catalogP;
 }
 
+/* Люди каталога: актёры, создатели, режиссёры, сценаристы. Индекс строится один раз, по id из TMDB */
+const ROLE = { cast: 'В ролях', creator: 'Создатель', director: 'Режиссёр', writer: 'Сценарист' };
+const ROLE_FIELD = { cast: 'cast', creator: 'creators', director: 'directors', writer: 'writers' };
+let PEOPLE = null;
+function peopleIndex() {
+  if (PEOPLE) return PEOPLE;
+  PEOPLE = new Map();
+  for (const show of S.shows.values()) {
+    for (const [role, field] of Object.entries(ROLE_FIELD)) {
+      for (const p of show[field] || []) {
+        if (!p.id) continue;
+        let person = PEOPLE.get(p.id);
+        if (!person) PEOPLE.set(p.id, person = { id: p.id, name: p.name, photoUrl: p.photoUrl, credits: new Map() });
+        if (!person.photoUrl && p.photoUrl) person.photoUrl = p.photoUrl;
+        let c = person.credits.get(show.id);
+        if (!c) person.credits.set(show.id, c = { show, roles: [], character: '', eps: 0 });
+        if (!c.roles.includes(role)) c.roles.push(role);
+        if (role === 'cast' && p.character) c.character = p.character;
+        c.eps = Math.max(c.eps, p.eps || 0);
+      }
+    }
+  }
+  return PEOPLE;
+}
+
+// Подпись к работе человека: «Уолтер Уайт · 62 серии» или «Режиссёр, сценарист · 5 серий»
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// TMDB пишет «Self» / «Himself», когда человек играет самого себя
+const charName = (ch) => (/^(self|himself|herself|themselves)\b/i.test(ch || '') ? 'В роли себя' : ch || '');
+
+function creditLabel(c) {
+  const jobs = c.roles.filter((r) => r !== 'cast').map((r) => ROLE[r].toLowerCase());
+  const parts = [];
+  if (c.roles.includes('cast')) parts.push(charName(c.character) || 'В ролях');
+  if (jobs.length) parts.push(jobs.join(', '));
+  const s = parts.join(' · ');
+  return cap(s) + (c.eps ? ` · ${c.eps} ${plural(c.eps, 'серия', 'серии', 'серий')}` : '');
+}
+
 function catalogMatch(title, year) {
   if (!S.catalog) return null;
   const k = norm(title);
@@ -496,7 +535,7 @@ function parseHash() {
   return { name: name || 'mine', arg: rest.length ? decodeURIComponent(rest.join('/')) : '' };
 }
 
-const VIEWS = { mine: viewMine, catalog: viewCatalog, show: viewShow, links: viewLinks, people: viewPeople, install: viewInstall };
+const VIEWS = { mine: viewMine, catalog: viewCatalog, show: viewShow, links: viewLinks, people: viewPeople, install: viewInstall, name: viewName };
 let cur = null;   // { hash, node, view, route }
 let saved = null; // последний список (каталог, картотека) — при возврате «назад» он показывается как был, с прокруткой
 let seq = 0;
@@ -804,7 +843,7 @@ function addMenu(anchor, show) {
   return it;
 }
 
-function showCard(show, ribbon) {
+function showCard(show, ribbon, note) {
   const add = el('button', { type: 'button', onclick: (e) => { e.stopPropagation(); addMenu(e.currentTarget, show); } });
   paintAdd(add, show);
   return el('article', { class: 'scard', 'data-tmdb': show.id, onclick: () => { location.hash = '#/show/' + show.id; } },
@@ -817,7 +856,7 @@ function showCard(show, ribbon) {
     el('div', { class: 'sbody' },
       el('div', { class: 'stitle', title: show.title }, show.title),
       el('div', { class: 'smeta' }, show.year || '—', show.seasons > 0 ? el('span', { class: 'ssn' }, '· ' + seasonsLabel(show.seasons)) : null),
-      el('div', { class: 'sgen', title: show.genres }, show.genres)));
+      note ? el('div', { class: 'snote', title: note }, note) : el('div', { class: 'sgen', title: show.genres }, show.genres)));
 }
 
 async function viewCatalog(node, colId) {
@@ -960,6 +999,18 @@ async function viewShow(node, id) {
   if (trailers.length) playTrailer(trailers[0], false);
   const section = (title, ...c) => el('section', { class: 'section' }, el('div', { class: 'section-h' }, el('span', { class: 'hazard', style: 'width:34px' }), el('h3', {}, title), el('span', { class: 'rule' })), ...c);
 
+  // Создатели, режиссёры, сценаристы одним списком: человек с несколькими ролями — одна карточка
+  const crewMap = new Map();
+  for (const role of ['creator', 'director', 'writer']) {
+    for (const p of show[ROLE_FIELD[role]] || []) {
+      const key = p.id || p.name;
+      const x = crewMap.get(key) || crewMap.set(key, { ...p, roles: [], eps: 0 }).get(key);
+      x.roles.push(role);
+      x.eps = Math.max(x.eps, p.eps || 0);
+    }
+  }
+  const crew = [...crewMap.values()].map((p) => ({ ...p, jobs: p.roles.map((r) => ROLE[r]).join(', ') + (p.eps ? ` · ${p.eps} ${plural(p.eps, 'серия', 'серии', 'серий')}` : '') }));
+
   node.replaceChildren(
     el('div', { class: 'hero' },
       show.backdropUrl ? el('img', { src: show.backdropUrl, alt: '', referrerpolicy: 'no-referrer' }) : null,
@@ -980,10 +1031,108 @@ async function viewShow(node, id) {
     trailers.length ? section('Трейлер', player, trBtns) : null,
     (show.images || []).length ? section('Кадры', el('div', { class: 'frames' }, ...show.images.map((src) =>
       el('a', { href: src.replace('/w780/', '/original/'), target: '_blank', rel: 'noopener' }, el('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }))))) : null,
-    (show.cast || []).length ? section('В ролях', el('div', { class: 'cast' }, ...show.cast.map((c) => el('div', { class: 'person-c' },
-      el('div', { class: 'ph' }, c.photoUrl ? el('img', { src: c.photoUrl, alt: c.name, loading: 'lazy', referrerpolicy: 'no-referrer' }) : icon('user', 26)),
-      el('b', {}, c.name), c.character ? el('span', {}, c.character) : null)))) : null);
+    crew.length ? section('Создатели и съёмочная группа', el('div', { class: 'cast' }, ...crew.map((p) => personCard(p, p.jobs)))) : null,
+    (show.cast || []).length ? section('В ролях', el('div', { class: 'cast' }, ...show.cast.map((c) => personCard(c, charName(c.character))))) : null);
   return { update: paintActions, leave: () => { document.title = 'Картотека — сериалы и фильмы'; } };
+}
+
+// Карточка человека на странице сериала: ведёт на его страницу со всеми проектами каталога
+function personCard(p, sub) {
+  const person = p.id ? peopleIndex().get(p.id) : null;
+  const more = person ? person.credits.size - 1 : 0;
+  return el(person ? 'a' : 'div', { class: 'person-c' + (person ? ' link' : ''), href: person ? '#/name/' + p.id : undefined, title: person ? 'Все проекты: ' + p.name : undefined },
+    el('div', { class: 'ph' },
+      p.photoUrl ? el('img', { src: p.photoUrl, alt: p.name, loading: 'lazy', referrerpolicy: 'no-referrer' }) : icon('user', 26),
+      more > 0 ? el('span', { class: 'more-n' }, '+' + more) : null),
+    el('b', {}, p.name), sub ? el('span', {}, sub) : null);
+}
+
+/* ---------- Страница человека: все его проекты в каталоге, по жанрам ---------- */
+
+async function viewName(node, id) {
+  node.replaceChildren(el('div', { class: 'spin' }));
+  try { await loadCatalog(); } catch (e) { node.replaceChildren(emptyState('grid', 'Каталог не загрузился', e.message)); return {}; }
+  const person = peopleIndex().get(Number(id));
+  if (!person) { node.replaceChildren(emptyState('user', 'Человек не найден', 'В каталоге нет его проектов.', el('a', { class: 'btn', href: '#/catalog/all' }, 'В каталог'))); return {}; }
+  document.title = person.name + ' — Картотека';
+  const credits = [...person.credits.values()];
+  const roleN = (r) => credits.filter((c) => c.roles.includes(r)).length;
+  const roles = Object.keys(ROLE).filter((r) => roleN(r));
+  const genreName = new Map(S.catalog.genres.map((g) => [g.id, g.name]));
+  const st = { role: 'all', genre: 0 };
+  const back = () => (history.length > 1 ? history.back() : (location.hash = '#/catalog/all'));
+  const bar = el('div', { class: 'bar' });
+  const results = el('div');
+
+  // Слова про род занятий: «Актёр · Режиссёр», чтобы сразу было видно, кто это
+  const who = roles.map((r) => ({ cast: 'Актёр', creator: 'Создатель', director: 'Режиссёр', writer: 'Сценарист' }[r])).join(' · ');
+  const best = credits.filter((c) => c.show.rating > 0).sort((a, b) => b.show.rating - a.show.rating)[0];
+  const inMine = credits.filter((c) => findShowInMine(c.show)).length;
+
+  node.replaceChildren(
+    el('header', { class: 'top name-top' },
+      el('button', { onclick: back }, icon('back', 14), 'Назад'),
+      el('div', { class: 'name-ph' }, person.photoUrl ? el('img', { src: person.photoUrl.replace('/w185/', '/w342/'), alt: '', referrerpolicy: 'no-referrer' }) : icon('user', 40)),
+      el('div', { class: 'top-t' },
+        el('div', { class: 'hud' }, who.toUpperCase()),
+        el('h2', {}, person.name),
+        el('div', { class: 'hud' }, 'ПРОЕКТОВ ', el('b', {}, credits.length),
+          best ? [' // ЛУЧШИЙ ', el('b', {}, best.show.title + ' ' + best.show.rating.toFixed(1))] : null,
+          ' // В МОЕЙ КАРТОТЕКЕ ', el('b', { class: 'mine-n' }, inMine))),
+      el('a', { class: 'btn ghost', href: `https://www.themoviedb.org/person/${person.id}`, target: '_blank', rel: 'noopener' }, 'TMDB', icon('external', 13))),
+    bar, results);
+
+  function paintBar() {
+    const byRole = credits.filter((c) => st.role === 'all' || c.roles.includes(st.role));
+    const gcount = new Map();
+    for (const c of byRole) for (const g of c.show.genreIds) gcount.set(g, (gcount.get(g) || 0) + 1);
+    if (st.genre && !gcount.has(st.genre)) st.genre = 0;
+    bar.replaceChildren(
+      roles.length > 1 ? el('div', { class: 'chips' },
+        el('button', { class: 'chip' + (st.role === 'all' ? ' on' : ''), onclick: () => { st.role = 'all'; paintBar(); render(); } }, 'Все', el('b', {}, ' ' + credits.length)),
+        ...roles.map((r) => el('button', { class: 'chip' + (st.role === r ? ' on' : ''), onclick: () => { st.role = r; paintBar(); render(); } }, ROLE[r], el('b', {}, ' ' + roleN(r))))) : null,
+      el('div', { class: 'chips' },
+        el('button', { class: 'chip' + (!st.genre ? ' on' : ''), onclick: () => { st.genre = 0; paintBar(); render(); } }, 'Все жанры'),
+        ...[...gcount].sort((a, b) => b[1] - a[1]).map(([g, n]) =>
+          el('button', { class: 'chip' + (st.genre === g ? ' on' : ''), onclick: () => { st.genre = g; paintBar(); render(); } }, genreName.get(g) || '—', el('b', {}, ' ' + n)))));
+  }
+
+  // Разделы по жанрам: сериал попадает в раздел своего главного (первого) жанра, а при выбранном жанре — одним списком
+  function render() {
+    const list = credits
+      .filter((c) => (st.role === 'all' || c.roles.includes(st.role)) && (!st.genre || c.show.genreIds.includes(st.genre)))
+      .sort((a, b) => (b.show.firstAirDate || '').localeCompare(a.show.firstAirDate || ''));
+    const card = (c) => showCard(c.show, null, creditLabel(c));
+    if (st.genre) {
+      results.replaceChildren(el('div', { class: 'grid-cat' }, ...list.map(card)));
+      return;
+    }
+    const groups = new Map();
+    for (const c of list) {
+      const g = c.show.genreIds[0] || 0;
+      (groups.get(g) || groups.set(g, []).get(g)).push(c);
+    }
+    results.replaceChildren(...[...groups].sort((a, b) => b[1].length - a[1].length).map(([g, cs]) =>
+      el('section', { class: 'year' },
+        el('div', { class: 'year-h' }, el('h3', {}, cap(genreName.get(g) || 'Без жанра')), el('span', { class: 'hud' }, cs.length + ' ' + plural(cs.length, 'проект', 'проекта', 'проектов')), el('span', { class: 'rule' })),
+        el('div', { class: 'grid-cat' }, ...cs.map(card)))));
+  }
+
+  paintBar();
+  render();
+  return {
+    keep: true,
+    update() {
+      document.title = person.name + ' — Картотека';
+      for (const cardEl of results.querySelectorAll('.scard')) {
+        const show = S.shows.get(Number(cardEl.dataset.tmdb));
+        if (show) paintAdd(cardEl.querySelector('.sadd'), show);
+      }
+      const n = node.querySelector('.mine-n');
+      if (n) n.textContent = credits.filter((c) => findShowInMine(c.show)).length;
+    },
+    leave: () => { document.title = 'Картотека — сериалы и фильмы'; },
+  };
 }
 
 /* ---------- Добавить по ссылке (парсер на сервере) ---------- */

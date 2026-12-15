@@ -160,17 +160,35 @@ const STATUS_RU = {
   Pilot: 'Пилот',
 }
 
+const WRITER_JOBS = new Set(['Writer', 'Screenplay', 'Teleplay', 'Story', 'Staff Writer', 'Head Writer'])
+
 function toShow(d) {
   const trailers = (d.videos?.results ?? [])
     .filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'))
     .slice(0, 3)
     .map((v) => ({ name: v.name, key: v.key, url: `https://www.youtube.com/watch?v=${v.key}` }))
   const images = (d.images?.backdrops ?? []).slice(0, 8).map((b) => img(b.file_path, 'w780')).filter(Boolean)
-  const cast = (d.credits?.cast ?? []).slice(0, 12).map((c) => ({
-    name: c.name,
-    character: c.character || '',
-    photoUrl: img(c.profile_path, 'w185'),
-  }))
+  // Состав по всем сезонам (aggregate_credits): у людей есть id — по нему веб-версия строит страницу человека
+  const ag = d.aggregate_credits ?? {}
+  const person = (p) => ({ id: p.id, name: p.name, photoUrl: img(p.profile_path, 'w185') })
+  const cast = [...(ag.cast ?? [])]
+    .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+    .slice(0, 15)
+    .map((c) => ({
+      ...person(c),
+      character: [...(c.roles ?? [])].sort((a, b) => (b.episode_count ?? 0) - (a.episode_count ?? 0))[0]?.character || '',
+      eps: c.total_episode_count || 0,
+    }))
+  // режиссёры и сценаристы — по числу серий, самые заметные
+  const crewBy = (test, limit) => (ag.crew ?? [])
+    .map((c) => ({ c, eps: (c.jobs ?? []).filter((j) => test(j.job)).reduce((n, j) => n + (j.episode_count || 0), 0) }))
+    .filter((x) => x.eps > 0)
+    .sort((a, b) => b.eps - a.eps)
+    .slice(0, limit)
+    .map(({ c, eps }) => ({ ...person(c), eps }))
+  const directors = crewBy((j) => j === 'Director', 8)
+  const writers = crewBy((j) => WRITER_JOBS.has(j), 8)
+  const creators = (d.created_by ?? []).map(person)
   // годы выхода сезонов, начиная со 2-го (для пометки «новый сезон» в нужном году)
   const laterSeasons = (d.seasons ?? [])
     .filter((s) => s.season_number >= 2 && s.air_date)
@@ -199,6 +217,9 @@ function toShow(d) {
     images,
     trailers,
     cast,
+    creators,
+    directors,
+    writers,
     laterSeasons,
   }
 }
@@ -221,7 +242,7 @@ const allIds = [...new Set(Object.values(collectionIds).flat())]
 console.log(`Детали для ${allIds.length} сериалов…`)
 const details = await mapPool(allIds, 12, (id) =>
   api(`/tv/${id}`, {
-    append_to_response: 'images,videos,credits,external_ids',
+    append_to_response: 'images,videos,aggregate_credits,external_ids',
     include_image_language: 'ru,en,null',
     include_video_language: 'ru,en',
   }).catch(() => null),
